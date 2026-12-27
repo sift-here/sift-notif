@@ -1,0 +1,24 @@
+# Keys, exports of real notifications, a word model (it holds pieces of them) and built apps never go into git
+sift-notifications-*.jsonl
+**/assets/classifier/
+private/
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.apk
+*.aab
+*.hprof
+.kotlin/
+
+.dart_tool/
+build/
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+__pycache__/
