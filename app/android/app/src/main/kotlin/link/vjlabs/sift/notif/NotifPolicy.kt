@@ -143,7 +143,7 @@ object NotifPolicy {
   /**
    * An Offer or a Post from an app set to Can wait (your choice or the guess from what it sends) is
    * held too, once a rule or the model says it is one: what nothing recognised rings. Never a code or a payment, never
-   * news that only sounds like an offer ("Your driver is running late"), never a chat (people talking don't wait on an
+   * news that was taken for an offer ("Your driver is running late"), never a chat (people talking don't wait on an
    * app's priority), and never an offer from a shop you let ring.
    */
   fun holdsCanWait(
@@ -212,10 +212,9 @@ object NotifPolicy {
 }
 
 /**
- * Stops cancel → re-post → ring loops. Counts Sift Notif's own cancels per key; after
- * [cancelsBeforeSnooze] within [windowMs] the next one snoozes instead; a snoozed one that comes back before its snooze ends
- * is let through for good. At most [perAppPerMinute] cancels a minute per app. Called on the
- * listener's thread only.
+ * Stops cancel → re-post → ring loops. Counts Sift Notif's own cancels per key; after [cancelsBeforeSnooze] within
+ * [windowMs] the next one snoozes instead; a snoozed one that comes back before its snooze ends is let through for
+ * good. At most [perAppPerMinute] cancels a minute per app. Called on the listener's thread only.
  */
 class StormGuard(
   private val windowMs: Long = 60_000,

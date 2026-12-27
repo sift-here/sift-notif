@@ -133,26 +133,36 @@ class ContextBuilderTest {
 
   // A friend on an app that never links contacts looked like a business there.
   @Test fun onlyAppsThatLinkContactsCanSayUnsaved() {
-    for (p in listOf("com.whatsapp", "com.whatsapp.w4b", "here.sift.sms")) assertTrue(p, linksContacts(p))
-    for (p in listOf("org.telegram.messenger", "com.instagram.android", "com.Slack", "com.google.android.apps.messaging")) {
-      assertFalse(p, linksContacts(p))
-    }
+    fun type(pkg: String, text: String) = judge(classifier, chatFrom(text, saved = savedContact(pkg) { false })).cls?.type
     for (t in listOf("Got the shoes for just ₹1,999!", "only ₹300 each, want one?", "They have 50% off at the mall, come?")) {
-      val c = judge(classifier, chatFrom(t, saved = null)).cls
-      assertEquals(t, NotifType.PERSON, c?.type)
+      for (p in listOf("org.telegram.messenger", "com.instagram.android", "com.Slack", "com.google.android.apps.messaging")) {
+        assertEquals("$p: $t", NotifType.PERSON, type(p, t))
+      }
+      for (p in listOf("com.whatsapp", "com.whatsapp.w4b", "here.sift.sms")) {
+        assertEquals("$p: $t", NotifType.PROMO, type(p, t))
+      }
     }
+    assertEquals(true, savedContact("com.whatsapp") { true })
+    assertEquals(null, savedContact("com.Slack") { true })
+    assertEquals(null, savedContact(null) { false })
   }
 
   // The page and the evening check say what the listener does.
-  @Test fun aPostWithACodeOrThatNothingKnewIsNotCalledKeptQuiet() {
-    fun post(text: String, channel: String, category: String) = judge(classifier, JudgeIn(
+  @Test fun whatRingsIsNotCalledKeptQuiet() {
+    fun post(text: String, channel: String = "Recommendations") = judge(classifier, JudgeIn(
       label = "Example Social", title = "For you", text = text, bigText = "", conversation = "", isChat = false,
-      isLiveUpdate = false, channelId = channel, channelName = channel, isGroup = false, androidCategory = category,
+      isLiveUpdate = false, channelId = channel, channelName = channel, isGroup = false, androidCategory = "social",
       priority = Priority.LATER, at = at(12), quietAt = at(12), quietFrom = 23 * 60, quietTo = 7 * 60,
     ))
-    assertEquals(WouldAction.HOLD, post("A new upload about rockets", "Recommendations", "social").would?.action)
-    assertEquals(WouldAction.THROUGH, post("₹500 received from Asha", "Recommendations", "social").would?.action)
-    val unknown = post("A new upload about rockets", "Notifications", "social") // no model: nothing told what it is
+    assertEquals(WouldAction.HOLD, post("A new upload about rockets").would?.action)
+    assertEquals(WouldAction.THROUGH, post("₹500 received from Asha").would?.action)
+    val offer = post("₹500 received from Asha. 10% off your next order")
+    assertEquals(NotifType.PROMO, offer.cls?.type)
+    assertEquals(WouldAction.THROUGH, offer.would?.action)
+    val late = judge(classifier, input(text = "Your driver is running late. Tap for more information", isChat = false))
+    assertEquals(NotifType.PROMO, late.cls?.type)
+    assertEquals(WouldAction.THROUGH, late.would?.action)
+    val unknown = post("A new upload about rockets", "Notifications") // no model: nothing told what it is
     assertEquals("none", unknown.cls?.decidedBy)
     assertEquals(WouldAction.THROUGH, unknown.would?.action)
   }

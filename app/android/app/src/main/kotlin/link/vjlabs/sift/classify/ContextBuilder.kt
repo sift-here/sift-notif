@@ -68,10 +68,13 @@ fun judge(classifier: Classifier, i: JudgeIn): Judged = runCatching {
     val quiet = inQuietHours(q.get(Calendar.HOUR_OF_DAY) * 60 + q.get(Calendar.MINUTE), i.quietFrom, i.quietTo)
     if (cls != null) {
       val followed = !i.priorityChosen && channelFollowed(i.channelId, i.channelName)
+      // As the listener does it: none of these is kept quiet for its app's priority.
       val anyway = when {
         i.isChat -> null
         cls.decidedBy == "none" -> "nothing told what it is, so it rings"
-        Classifier.codeOrPayment(i.title, i.text, i.bigText, post = cls.type == NotifType.FEED) -> "a code or a payment always rings"
+        Classifier.codeOrPayment(i.title, i.text, i.bigText, post = cls.type == NotifType.FEED) ->
+          "a code or a payment always rings"
+        cls.type == NotifType.PROMO && Classifier.newsNotOffer(i.title, i.text) -> "it is about something of yours now"
         else -> null
       }
       verdictWould = would(cls.type, i.priority, i.isGroup && !fy, quiet, followed, i.offersRing, anyway)

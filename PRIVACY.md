@@ -32,8 +32,8 @@ Newer Android versions may hide one-time codes from apps like this one; then it 
 
 - It **takes away** the ones it keeps quiet: offers, and posts from apps you or it marked as "Can wait". You find them
   in the app. One that can't be saved, say on a full phone, is left where it is. When the phone is very busy, one may
-  be taken away a moment before it is saved; if saving then fails, it is gone. Hold offers, in Settings, turns all
-  this off.
+  be taken away a moment before it is saved. If saving then fails, the app tries again, and can lose it only if it is
+  stopped first or saving keeps failing. Hold offers, in Settings, turns all this off.
 - One that keeps coming back within a minute is snoozed for an hour. If it comes back even so, it is let through.
 - It opens a notification, presses its button or sends a reply only when you tap that in Sift Notif.
 

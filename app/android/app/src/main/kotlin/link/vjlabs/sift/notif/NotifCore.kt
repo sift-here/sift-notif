@@ -20,7 +20,6 @@ import java.io.File
 import java.util.Calendar
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -79,8 +78,30 @@ object NotifCore {
   private val writerThread by lazy { HandlerThread("sift-notif-writer").apply { start() } }
   val writer: Handler by lazy { Handler(writerThread.looper) }
   private val main = Handler(Looper.getMainLooper())
-  private val queue = ConcurrentLinkedQueue<(NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit>()
+  private class Open(val db: NotifDb, val w: android.database.sqlite.SQLiteDatabase)
+
+  private val writes = WriteQueue<Open>(
+    transaction = { body ->
+      val db = checkNotNull(dbInstance)
+      val w = db.writableDatabase
+      w.beginTransaction()
+      try {
+        body(Open(db, w))
+        w.setTransactionSuccessful()
+      } finally {
+        w.endTransaction()
+      }
+    },
+    endsBatch = {
+      it is android.database.sqlite.SQLiteFullException || it is android.database.sqlite.SQLiteDiskIOException ||
+        it is android.database.sqlite.SQLiteOutOfMemoryException ||
+        it is android.database.sqlite.SQLiteDatabaseCorruptException
+    },
+    warn = { what, t -> Log.w(TAG, "$what: ${t.javaClass.simpleName}") },
+  )
   private val drainScheduled = AtomicBoolean(false)
+  private val retryScheduled = AtomicBoolean(false)
+  private const val RETRY_MS = 30_000L
 
   /** Set by NotifHost while Sift Notif's UI is alive: "the record changed". */
   @Volatile var onChanged: (() -> Unit)? = null
@@ -294,7 +315,7 @@ object NotifCore {
   /** Queue a write; batches run ~300 ms apart on the writer thread. */
   fun write(context: Context, op: (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit) {
     db(context)
-    queue.add(op)
+    writes.add({ o -> op(o.db, o.w) })
     if (drainScheduled.compareAndSet(false, true)) writer.postDelayed({ drain() }, 300)
   }
 
@@ -323,51 +344,19 @@ object NotifCore {
     return result!!.getOrThrow()
   }
 
-  /** A write whose caller needs to know that it is on disk. Writer thread only. */
-  private class Saved(private val op: (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit) :
-    (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit {
-    var committed = false
-
-    /** The caller was told it failed, so it must not be saved later: the row would say it was held. */
-    var givenUp = false
-    override fun invoke(db: NotifDb, w: android.database.sqlite.SQLiteDatabase) {
-      if (!givenUp) op(db, w)
-    }
-  }
-
+  /**
+   * Anything thrown while saving (full disk, corrupt file) would kill the writer thread and the whole app on every
+   * notification after it: [WriteQueue] logs the class only and keeps going.
+   */
   private fun drain() {
     drainScheduled.set(false)
-    val ran = ArrayList<Saved>()
-    val db = dbInstance ?: return
-    if (queue.isEmpty()) return
-    // Anything thrown here (full disk, corrupt file) would kill the writer thread and the whole
-    // app on every notification after it — log the class only and keep going.
-    try {
-      val w = db.writableDatabase
-      w.beginTransaction()
-      try {
-        while (true) {
-          val op = queue.poll() ?: break
-          try {
-            op(db, w)
-            if (op is Saved) ran.add(op)
-          } catch (e: android.database.sqlite.SQLiteFullException) {
-            // SQLite may have rolled the whole batch back by itself: nothing in it counts as saved.
-            throw e
-          } catch (t: Throwable) {
-            // One bad notification must never lose the rest of the batch.
-            Log.w(TAG, "write failed: ${t.javaClass.simpleName}")
-          }
-        }
-        w.setTransactionSuccessful()
-      } finally {
-        w.endTransaction()
-      }
-    } catch (t: Throwable) {
-      Log.w(TAG, "batch failed: ${t.javaClass.simpleName}")
-      return
+    if (dbInstance == null || writes.isEmpty) return
+    val saved = writes.drain()
+    // Something still has to be saved, and there may be no other notification for a while.
+    if (!writes.isEmpty && retryScheduled.compareAndSet(false, true)) {
+      writer.postDelayed({ retryScheduled.set(false); drain() }, RETRY_MS)
     }
-    for (s in ran) s.committed = true
+    if (!saved) return
     changed()
     val app = appContext ?: return
     NotifKeeper.refreshSoon(app)
@@ -376,20 +365,15 @@ object NotifCore {
   /**
    * Writes [op] now (with anything queued) and then runs [after] on the writer thread — a held
    * notification is in the record before it leaves the shade. [failed] instead when it could not be saved (a full
-   * phone, say).
+   * phone, say): true gives it up, false has it saved later, by [late] ([WriteQueue.add]).
    */
   fun writeThen(
     context: Context, op: (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit, after: () -> Unit,
-    failed: () -> Unit,
+    failed: () -> Boolean, late: (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit,
   ) {
     db(context)
-    val saved = Saved(op)
-    queue.add(saved)
-    writer.post {
-      drain()
-      if (!saved.committed) saved.givenUp = true
-      try { if (saved.committed) after() else failed() } catch (t: Throwable) { Log.w(TAG, "after failed: ${t.javaClass.simpleName}") }
-    }
+    writes.add({ o -> op(o.db, o.w) }, after, failed, { o -> late(o.db, o.w) })
+    writer.post { drain() }
   }
 
   /** Debounced "record changed" to Dart, on the main thread. */

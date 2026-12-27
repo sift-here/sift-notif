@@ -19,8 +19,9 @@ Every notification and name in these pictures is made up.
 - **Gives each app a priority:** Right away, Normal or Can wait. It guesses from what the app sends, and you can change
   it. Posts from a Can wait app are kept quiet too.
 - **Lets the rest ring.** Messages from people ring, and so do the codes and payments it recognises, whichever app
-  they come from. What it doesn't recognise rings too. A ride or delivery rings, unless it has offer words in it, or a
-  Can wait app sends it as a post.
+  they come from, with an offer behind them too. What it doesn't recognise rings too. So does what your order, ride,
+  account or bill is doing, when it recognises that, unless a Can wait app sends it as a post. The price of this: now
+  and then an offer that talks like a payment rings.
 - **Says why:** every notification it saves shows what it was taken for, and what happened to it. You can still reply to
   a message or press a notification's buttons from there, while the notification exists.
 - **Asks you in the evening** about a few of the day's, so you can see whether it gets them right. You can let a shop's

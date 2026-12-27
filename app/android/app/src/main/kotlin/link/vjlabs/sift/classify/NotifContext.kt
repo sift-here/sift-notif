@@ -76,11 +76,11 @@ private val CONTACT_URI = Regex("com\\.android\\.contacts")
 fun savedContactFromExtras(rawExtras: String): Boolean = CONTACT_URI.containsMatchIn(rawExtras)
 
 /**
- * Chat apps known to link the people you saved, so a chat without a link is from someone you didn't save. For every
- * other app a missing link says nothing (Telegram, Instagram and Slack never set one): a friend must not look like a
- * business.
+ * Is this chat from someone you saved? Null when the app can't tell: only some are known to link the people you
+ * saved ([linked]), so there a chat without a link is from someone you didn't save. For every other app a missing link
+ * says nothing (Telegram, Instagram and Slack never set one): a friend must not look like a business.
  */
-fun linksContacts(pkg: String): Boolean = pkg in LINKS_CONTACTS
+fun savedContact(pkg: String?, linked: () -> Boolean?): Boolean? = if (pkg in LINKS_CONTACTS) linked() else null
 
 private val LINKS_CONTACTS = setOf("com.whatsapp", "com.whatsapp.w4b", "here.sift.sms")
 

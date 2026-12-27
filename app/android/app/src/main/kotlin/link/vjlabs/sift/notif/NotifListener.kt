@@ -14,7 +14,7 @@ import android.util.Log
 import link.vjlabs.sift.classify.JudgeIn
 import link.vjlabs.sift.classify.Judged
 import link.vjlabs.sift.classify.judge
-import link.vjlabs.sift.classify.linksContacts
+import link.vjlabs.sift.classify.savedContact
 import link.vjlabs.sift.classify.savedContactFromExtras
 import link.vjlabs.sift.policy.Priority
 import org.json.JSONArray
@@ -60,11 +60,10 @@ class NotifListener : NotificationListenerService() {
   }
 
   /**
-   * What the notification is (≈0.4 ms; rules alone until the model loads). Never fatal:
-   * a failure is "no type", which is never held. A rule's Offer is held (see
-   * [NotifPolicy.holdsOffer]), and a Can-wait app's offers and posts are ([NotifPolicy.holdsCanWait]). The input is built by [judge], the
-   * same function the re-run uses; the category and priority come from memory (caches), so there is
-   * no database read on the post path.
+   * What the notification is (≈0.4 ms; rules alone until the model loads). Never fatal: a failure is "no type", which
+   * is never held. A rule's Offer is held (see [NotifPolicy.holdsOffer]), and a Can-wait app's offers and posts are
+   * ([NotifPolicy.holdsCanWait]). The input is built by [judge], the same function the re-run uses; the category and
+   * priority come from memory (caches), so there is no database read on the post path.
    */
   private fun classify(
     s: NotifSnapshot, kind: NotifKind, label: String, channelName: String?, info: ApplicationInfo?, now: Long,
@@ -80,8 +79,8 @@ class NotifListener : NotificationListenerService() {
         at = now, quietAt = now, quietFrom = NotifCore.quietFrom, quietTo = NotifCore.quietTo,
         // Only a chat reads it; the extras can be large. Below Android 9 there is no Person (no contact link to see),
         // so "unsaved" would be everyone: unknown instead.
-        savedContact = if (kind == NotifKind.CHAT && Build.VERSION.SDK_INT >= 28 && linksContacts(s.pkg)) {
-          savedContactFromExtras(s.rawExtras)
+        savedContact = if (kind == NotifKind.CHAT && Build.VERSION.SDK_INT >= 28) {
+          savedContact(s.pkg) { savedContactFromExtras(s.rawExtras) }
         } else null,
         priorityChosen = s.pkg in NotifCore.chosenByYou,
         offersRing = kind != NotifKind.CHAT && s.pkg in NotifCore.offersRing,
@@ -173,19 +172,23 @@ class NotifListener : NotificationListenerService() {
       now = postedAt, sweep = sweep,
       cls = verdict.cls, would = verdict.would, ctx = verdict.ctx,
     )
-    val write: (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit = { db, w ->
+    fun writing(req: NotifDb.RecordReq): (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit = { db, w ->
       db.record(w, req)
       // Android's category, saved once the app's row exists.
       NotifCore.takeUnsavedCategory(s.pkg)?.let { db.setAndroidCategory(w, s.pkg, it) }
       if (decision.markCantHold) db.markCantHold(w, s.pkg)
     }
+    val write = writing(req)
     if (decision.action == Action.CANCEL || decision.action == Action.SNOOZE) {
       // In the record first, then out of the shade (a few ms; the budget is ~0.7 s). Then
       // its group's summary, if nothing else of the group is left showing.
       // Only a grouped one has a summary: an ungrouped one's group key is its own.
       val group = if (n.group != null || sbn.overrideGroupKey != null) s.groupKey else null
       if (group != null) heldGroups[group] = now
-      actOnce(decision.action, key, token, write, after = { clearOrphanSummaries(group, key) })
+      actOnce(
+        decision.action, key, token, write, late = writing(req.copy(late = true)),
+        after = { clearOrphanSummaries(group, key) },
+      )
     } else {
       NotifCore.write(this, write)
     }
@@ -256,11 +259,12 @@ class NotifListener : NotificationListenerService() {
    * writer is busy (a big Clear), the main thread does it after [FALLBACK_MS] so a held
    * notification doesn't ring. Whichever comes first acts, once, and only while this is still the
    * newest decision for the key (the fallback must not undo a later give-up). What could not be saved stays in the
-   * shade: better that it rings than that it is lost. Only when the fallback came first is it gone by then.
+   * shade: better that it rings than that it is lost. If the fallback came first, it is saved later.
    */
   private fun actOnce(
     action: Action, key: String, token: Long,
     write: (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit,
+    late: (NotifDb, android.database.sqlite.SQLiteDatabase) -> Unit = write,
     after: () -> Unit = {},
     stillValid: () -> Boolean = { true },
   ) {
@@ -274,7 +278,12 @@ class NotifListener : NotificationListenerService() {
     }
     NotifCore.writeThen(
       this, write, after = { run() },
-      failed = { if (done.compareAndSet(false, true)) latest.remove(key, token) },
+      failed = {
+        val stays = done.compareAndSet(false, true)
+        if (stays) latest.remove(key, token)
+        stays
+      },
+      late = late,
     )
     mainHandler.postDelayed({ run() }, FALLBACK_MS)
   }

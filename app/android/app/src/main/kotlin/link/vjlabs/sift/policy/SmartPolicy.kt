@@ -20,7 +20,8 @@ private fun hold(why: String) = Would(WouldAction.HOLD, why)
  * type × app priority × quiet hours. The type says what it is, the priority says how much its sender matters, time says
  * whether now is the moment. [isGroupNotForYou]: a group chat that doesn't address you. [followed]: the post came on a
  * channel for what you follow. [offersRing]: you let this shop's offers ring, so its Promo is let through, as the
- * listener lets it. [ringsAnyway]: why an offer or a post is let through whatever the app's priority, null when it isn't.
+ * listener lets it. [ringsAnyway]: why an offer or a post is let through whatever the app's priority, null when it
+ * isn't.
  */
 fun would(
   type: NotifType, priority: Priority, isGroupNotForYou: Boolean, quiet: Boolean, followed: Boolean = false,

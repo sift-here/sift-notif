@@ -108,7 +108,7 @@ class Classifier(private val t1: T1Model?) {
      * Stored on every result. Bump it whenever the rules or the model change, so Insights
      * can offer to re-run the older ones (a row without a stamp counts as "1").
      */
-    const val VERSION = "6"
+    const val VERSION = "7"
 
     // Android's regex rejects UNICODE_CHARACTER_CLASS; it is Unicode-aware already.
     private const val FLAGS = Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
@@ -132,55 +132,92 @@ class Classifier(private val t1: T1Model?) {
     fun safeToHold(title: String, text: String, extra: String): Boolean {
       if (codeOrMoney(title, text, extra)) return false
       val short = title + "\n" + text
-      return !LIVE.matcher(short).find() && !ALERT.matcher(short).find()
-    }
-
-    /** A one-time code or money moving: this rings from every app, whatever the notification was taken for. */
-    fun codeOrMoney(title: String, text: String, extra: String): Boolean {
-      val short = title + "\n" + text
-      val all = short + "\n" + extra
-      return CODE.matcher(all).find() || MONEY.matcher(short).find() || PAYMENT.matcher(short).find() ||
-        amountMoved(short, all, AMOUNT)
+      return !LIVE.matcher(short).find() && !ALERT.matcher(short).find() && !YOURS_NOW.matcher(short).find()
     }
 
     /**
-     * The same for an app that can wait, where "one-time offer", "pay with UPI" and "how I paid off a loan" are only
-     * words: a code by its unmistakable names, money by a payment that happened, or an amount and a payment word
-     * together. In a [post], crores and lakhs are news ("he paid ₹200 crore").
+     * A one-time code or money moving: this rings from every app, whatever the notification was taken for. The
+     * loose words count here too ("sign in", a lone "paid"): only an offer that is sure is kept quiet from any app.
+     */
+    fun codeOrMoney(title: String, text: String, extra: String): Boolean {
+      val short = title + "\n" + text
+      val all = short + "\n" + extra
+      return codeOrPayment(title, text, extra, post = false) || CODE.matcher(all).find() || MONEY.matcher(short).find() ||
+        (AMOUNT.matcher(all).find() && EXPANDED_MONEY_WORDS.matcher(all).find())
+    }
+
+    /**
+     * The same for an app that can wait, where "one-time offer", "pay with UPI" and "how I paid off a loan" are
+     * only words: a code by its unmistakable names or by its digits, money by a payment that happened or failed, or an
+     * amount and a word for money that moved. In a [post], crores and lakhs are news ("he paid ₹200 crore").
      */
     fun codeOrPayment(title: String, text: String, extra: String, post: Boolean): Boolean {
       val short = title + "\n" + text
       val all = short + "\n" + extra
-      return CODE_STRONG.matcher(all).find() || PAYMENT.matcher(short).find() ||
-        amountMoved(short, all, if (post) AMOUNT_NOT_NEWS else AMOUNT)
+      val amount = if (post) AMOUNT_NOT_NEWS else AMOUNT
+      return CODE_STRONG.matcher(all).find() || CODE_DIGITS.matcher(all).find() || PAYMENT.matcher(short).find() ||
+        (amount.matcher(short).find() && MOVED.matcher(short).find()) ||
+        (amount.matcher(all).find() && EXPANDED_MOVED.matcher(all).find())
     }
 
-    /** "sent" and "received" count next to an amount, but not in the expanded text: mail footers use them. */
-    private fun amountMoved(short: String, all: String, amount: Pattern): Boolean =
-      (amount.matcher(short).find() && AMOUNT_WORDS.matcher(short).find()) ||
-        (amount.matcher(all).find() && EXPANDED_MONEY_WORDS.matcher(all).find())
-
     /**
-     * An Offer by the rule or the model that is really noise ("App is running") or news ("Your driver is running late",
-     * "Backup failed"): true for the news, so that rings. With offer words in it, it is an offer.
+     * An Offer by the rule or the model that is really about you now: "Your order is out for delivery" with an
+     * offer behind it, or live and alert words with no offer in them at all ("Your driver is running late", "Backup
+     * failed"). False for an offer, and for noise ("App is running").
      */
     fun newsNotOffer(title: String, text: String): Boolean {
       val short = title + "\n" + text
-      return !COMMERCIAL.matcher(short).find() && (LIVE.matcher(short).find() || ALERT.matcher(short).find())
+      return YOURS_NOW.matcher(short).find() ||
+        (!COMMERCIAL.matcher(short).find() && (LIVE.matcher(short).find() || ALERT.matcher(short).find()))
     }
+
+    private const val OUTCOME =
+      "successful(ly)?|completed?|processed|initiated|issued|failed|declined|unsuccessful|received|reversed"
 
     /** A payment or refund that happened, or didn't, with no amount beside it. */
     private val PAYMENT = Pattern.compile(
-      "\\b(payment|refund|transaction|transfer) (is |was |has been )?" +
-        "(received|successful|completed?|processed|initiated|failed|declined|unsuccessful|pending)\\b" +
-        "|\\b(debited|credited) (to|from|in|into) (your|a/c|acct|account|wallet)\\b",
+      "\\b(payment|refund|transaction|(fund|money|bank|upi|neft|imps|rtgs) transfer|recharge|autopay)" +
+        "( (to|of|for) .{1,40}?)? ((is|was|has|got|has been|not|(is|was|could|has) not( been| be)?|(is|was|could|has)n['’]t( been| be)?) )?($OUTCOME)\\b" +
+        "|\\b(debited|credited) (to|from|in|into) (your|a/c|acct|account|wallet)\\b" +
+        "|\\b(money|amount) (is |was |has been )?(debited|credited|refunded|deducted|received|sent|transferred|added)\\b" +
+        "|\\b(requested|sent|received) (you )?money\\b|(पेमेंट|भुगतान) (सफल|विफल|यशस्वी|अयशस्वी)" +
+        "|\\byou(['’]ve| have) paid\\b|\\bpayment (ho gaya|ho gayi|zale|jhale)\\b|रु\\.? ?\\d.{0,12}?(जमा|डेबिट|क्रेडिट)" +
+        "|\\b\\d[\\d,.]*+ rupees (received|sent|debited|credited|paid|mil gaye)\\b",
+      FLAGS,
+    )
+
+    /** What a delivery, a ride, an account or a bill of yours is doing: this counts with an offer behind it too. */
+    private val YOURS_NOW = Pattern.compile(
+      "\\bout for delivery\\b|\\barriving in \\d{1,3} ?min|\\barriving shortly\\b|\\bmissed call from\\b" +
+        "|\\byour (driver|rider|captain|cab|auto|ride|delivery (partner|executive|agent))( is|['’]s| has) (been )?" +
+        "(arriv(ing|ed)|here|reached|running late|delayed|cancell?ed|outside|on (its|the|his|her|their) way|waiting (outside|for you|at (your|the))|confirmed|booked|assigned|almost)\\b" +
+        "|\\byour (order|parcel|package|shipment|food)\\b.{0,30}? (is|has been|was|will be) " +
+        "(arriving|delivered|delayed|cancell?ed|shipped|dispatched|picked up|on (its|the) way)\\b" +
+        "|\\b(account|card|sim|number|service|connection) (is|has been|was|will be) " +
+        "(suspended|blocked|locked|deactivated|disconnected)\\b" +
+        "|\\b(bill|payment|emi|premium|rent)\\b.{0,40}?\\b(overdue|due (today|tomorrow|on|by))\\b",
+      FLAGS,
+    )
+
+    /**
+     * A code by its digits, for the many that name it their own way ("482913 is your Example code", "Share PIN
+     * 4829 with your delivery partner"). Not a shop's ("coupon code 5050", "use code 2026 for 20% off") nor a PIN code.
+     */
+    private val CODE_DIGITS = Pattern.compile(
+      "\\b(\\d{4,8}|\\d{3}[- ]\\d{3}) is (your|the) (?!year\\b).{0,30}?\\b(code|pin)\\b" +
+        "|(?<!\\b(apply|promo|coupon|gift|voucher|offer|pin|area|zip|error)[- ])\\bcode( is|:)? ?(\\d{4,8}|\\d{3}[- ]\\d{3})\\b" +
+        "(?! (for|to get|and get|& get|and save) (flat |up ?to |extra |an? |₹|rs|\\d))" +
+        "|\\bpin( is|:)? ?\\d{4}\\b" +
+        "|\\b(use|enter) \\d{4,8} (to|as) (?!(get|save|avail)\\b)|\\byour code (for|to) .{1,30}? is \\d{4,8}\\b" +
+        "|\\b\\d{4,8} (हा |हे )?(आपका|तुमचा|aapka|tumcha) (कोड|code)" +
+        "|(?<!(पिन|कूपन|प्रोमो|ऑफर) )कोड( है|:)? ?\\d{4,8}",
       FLAGS,
     )
 
     /** The unmistakable part of [CODE] (no "sign in": posts say "sign in to see more"): a code even in a post-heavy app. */
     private val CODE_STRONG = Pattern.compile(
-      "\\b(otp|one[- ]time (password|code)|(verification|security|confirmation|log[- ]?in|sign[- ]?in) code|passcode" +
-        "|login attempt|new login)\\b" +
+      "\\b(otps?|one[- ]time (password|code)|(verification|security|confirmation|log[- ]?in|sign[- ]?in) code|passcode" +
+        "|login attempt|new login|new sign[- ]?in)\\b" +
         "|ओटीपी|सत्यापन कोड|पडताळणी कोड|वन टाइम पासवर्ड",
       FLAGS,
     )
@@ -220,7 +257,7 @@ class Classifier(private val t1: T1Model?) {
         // "only ₹45 left" / "₹45 balance" is a balance; "just ₹199. Hurry, few left" is still a pitch.
         "(?!$S?(cr|crores?|lakhs?|lacs?|bn|billion|million)\\b)(?!$S?(left|remaining)\\b)(?!.{0,20}\\bbalance\\b)" +
         "|@$S?(₹|rs\\.?)$S?\\d|\\bstarting (at|from) (₹|rs)" +
-        "|\\bsave (up ?to )?\\d+$S?%|\\d+$S?% (off|cashback)"
+        "|\\bsave (up ?to )?\\d+$S?%|\\d$S?% (off|cashback)"
 
     /** Apps fishing for a visit ("You may have missed updates", "It's been a while"): not news for you. */
     private const val BAIT_PHRASES =
@@ -232,7 +269,7 @@ class Classifier(private val t1: T1Model?) {
     /** An amount ("₹500", "Rs. 20", "INR 5") and a payment word, both needed in a chat. */
     private val AMOUNT = Pattern.compile("(₹|\\brs\\.?|\\binr)\\s?\\d", FLAGS)
     private val AMOUNT_NOT_NEWS = Pattern.compile(
-      "(₹|\\brs\\.?|\\binr)\\s?\\d[\\d,.]*+(?!$S?(cr|crores?|lakhs?|lacs?|bn|billion|million)\\b)", FLAGS,
+      "(₹|\\brs\\.?|\\binr)\\s?\\d[\\d,.]*+(?![\\s\\u00A0-]?((cr|crores?|lakhs?|lacs?|l|k?bn|billion|million|trillion)\\b|करो|कोट|लाख))", FLAGS,
     )
     private val AMOUNT_WORDS = Pattern.compile(
       "\\b(debited|credited|paid|received|sent|refund|txn|transaction|upi)\\b" +
@@ -250,18 +287,38 @@ class Classifier(private val t1: T1Model?) {
     )
 
     /**
+     * Money that moved, next to an amount. Not [AMOUNT_WORDS]: "upi", "transaction" and "refund" alone are in
+     * offers too ("₹75 off when you pay with UPI"), and "cashback will be credited" is a promise.
+     */
+    private const val MOVED_WORDS =
+      "\\b(debited|(?<!be )credited|(?<!(post|pre)[- ])paid|refunded|refund of|transferred|withdrawn|deducted|reversed|payment of)\\b" +
+        "|\\b(dr|cr)\\.? (from|to|in) (your )?(a/c|ac|acct|account)\\b" +
+        "|\\b(debit|credit)\\s+(hue|hua|hui|ho gaye|ho gaya|zale|zala|jhale|jhala)\\b" +
+        "|$HINDI_MONEY|निकासी"
+    private val MOVED = Pattern.compile(
+      "$MOVED_WORDS|\\b(received|sent|spent|requested|charged|deposited|topped up|loaded|withdrawal of|mil gaye|added to(?! (your )?(cart|bag|wish ?list)))\\b" +
+        "|प्राप्त हु|भेजे ग|काटे ग|कट ग|मिळाले|पाठवले" +
+        "|\\b(payment|recharge|refund|transaction|txn|transfer|autopay|withdrawal)\\b.{0,60}?" +
+        "\\b($OUTCOME|pending)\\b",
+      FLAGS,
+    )
+
+    /** In the expanded text, without the words mail footers and terms use ("sent", "received", "completed"). */
+    private val EXPANDED_MOVED = Pattern.compile(MOVED_WORDS, FLAGS)
+
+    /**
      * The commercial part of [PROMO]: what still counts as an offer inside a content app. Same offer phrases as
      * [PROMO] (a bare "deal" here kept "best deal on a phone?" and "peace deal" Promo).
      */
     private val COMMERCIAL = Pattern.compile(
-      "(\\d+\\s?% off|flat\\s*(rs|₹)|cashback|\\bsale\\b|\\boffer|$DEAL_PHRASES|\\bcoupon|\\bdiscount|limited time" +
+      "(\\d\\s?% off|flat\\s*(rs|₹)|cashback|\\bsale\\b|\\boffer|$DEAL_PHRASES|\\bcoupon|\\bdiscount|limited time" +
         "|$PRICE_PHRASES|$HINDI_OFFER)",
       FLAGS,
     )
     // Devanagari words (Hindi, Marathi) sit outside the \b groups, so they match the same way on
     // Android and in the tests, whatever each runtime counts as a word character.
     private val PROMO = Pattern.compile(
-      "(\\d+\\s?% off|flat\\s*(rs|₹)|cashback|\\bsale\\b|\\boffer|$DEAL_PHRASES|\\bcoupon|\\bdiscount|limited time" +
+      "(\\d\\s?% off|flat\\s*(rs|₹)|cashback|\\bsale\\b|\\boffer|$DEAL_PHRASES|\\bcoupon|\\bdiscount|limited time" +
         // A shop's "cart reminder" is a nudge to buy, not a reminder of yours.
         "|cart reminder|items? (waiting )?in your cart|left in your cart|your cart is waiting" +
         "|recommended|you might like|trending|new video|is live|just posted|watch now|don't miss" +
@@ -270,7 +327,7 @@ class Classifier(private val t1: T1Model?) {
       FLAGS,
     )
     private val CODE = Pattern.compile(
-      "\\b(otp|one[- ]time|(verification|security|confirmation|log[- ]?in|sign[- ]?in) code|passcode|login attempt" +
+      "\\b(otps?|one[- ]time|(verification|security|confirmation|log[- ]?in|sign[- ]?in) code|passcode|login attempt" +
         "|sign[- ]in|new login)\\b" +
         "|ओटीपी|सत्यापन कोड|पडताळणी कोड|वन टाइम पासवर्ड",
       FLAGS,

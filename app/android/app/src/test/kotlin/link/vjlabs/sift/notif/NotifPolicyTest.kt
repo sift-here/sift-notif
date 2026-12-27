@@ -376,6 +376,72 @@ class NotifPolicyTest {
     assertTrue(link.vjlabs.sift.classify.Classifier.sureOffer("Example", "Flat 50% off this weekend", ""))
   }
 
+  // All made up. Each has an offer in it, so the offer rule takes it.
+  private val paymentsAndCodes = listOf(
+    "Payment of ₹500 to Example Food was successful. You won ₹20 cashback",
+    "Your payment of ₹2,500 is successful! Unlock offers", "Payment of ₹1,299 failed. Retry now and get 10% off",
+    "Your payment to Asha was successful. Cashback inside", "Your payment could not be processed. Try again, 10% off",
+    "₹450 spent on your card XX12. Convert to EMI, special offer", "Recharge of ₹299 is successful. You've won cashback",
+    "₹500 added to your Example Pay balance. 10% cashback on your next order",
+    "₹2,000 transferred to Asha successfully. Check your cashback", "₹899 refunded to your card. Get 20% off",
+    "Rs 5,000 withdrawn from ATM. Loan offer inside", "Rs 1,200 deducted from your account. See today's offers",
+    "AutoPay of ₹199 for Example Music was successful. Offers for you", "Rs.500 dr from A/c XX12 to Asha. Loan offer",
+    "Money debited but order failed? Refund in 3 days. 10% off next order", "Asha requested ₹500 from you. Cashback inside",
+    "₹199 will be debited on 5 Jan for Example Music. Offers inside",
+    "482913 is your code. 20% off inside", "Use code 482913 to log in. 20% off inside",
+    "Your authentication code is 482913. Flat 50% off", "482913 is your verification PIN. Flat 50% off",
+    "Share PIN 4829 with your delivery partner. 20% off next order", "482-913 is your login code. Sale on",
+    "OTPs sent to your phone: 482913. 20% off", "आपका कोड 482913 है. फ्लैट छूट",
+    "Your payment has failed. Retry and get 10% off", "Your payment was not successful. 10% off if you try again",
+    "You received money from Asha. Cashback inside", "Money sent to Asha. Cashback inside", "Asha sent you money. Offers inside",
+    "₹899 charged to your card. Offers for you", "₹5,000 deposited. Loan offer inside", "Cash withdrawal of ₹5,000. Loan offer",
+    "₹500 added to Example wallet. 10% cashback", "₹500 प्राप्त हुए. ऑफर", "₹500 काटे गए. ऑफर", "भुगतान विफल. ऑफर", "₹500 मिळाले. ऑफर",
+    "पेमेंट यशस्वी. ऑफर", "₹500 mil gaye. Cashback inside", "Payment ho gaya. Cashback inside", "रु. 500 जमा हुए. ऑफर",
+    "500 rupees received. Offers for you", "You've paid Asha. Cashback inside",
+    "Your code to log in is 482913. 20% off", "Use 482913 to log in. 20% off", "Enter 482913 to verify. 20% off",
+    "482913 आपका कोड है. ऑफर", "New sign-in from Chrome. Offers for you",
+  )
+
+  private fun quiet(text: String, title: String = "Example Shop", priority: Priority = Priority.LATER, big: String = "") =
+    snap(title = title, text = text).copy(bigText = big).let { s ->
+      val c = link.vjlabs.sift.classify.Classifier(null).classify(
+        link.vjlabs.sift.classify.NotifInput(
+          app = "Example", title = title, text = text, conversation = "", isChat = false, hour = 12, weekend = false, extra = big,
+        ),
+      )
+      NotifPolicy.holdsOffer(NotifKind.NORMAL, s, c) || NotifPolicy.holdsCanWait(NotifKind.NORMAL, s, c, priority)
+    }
+
+  @Test fun everyWayToSayAPaymentOrACodeRings() {
+    for (t in paymentsAndCodes) for (p in Priority.values()) assertFalse("$p: $t", quiet(t, priority = p))
+  }
+
+  @Test fun whatYourOrderRideOrBillDoesRingsWithAnOfferBehindIt() {
+    for (t in listOf("Your order is out for delivery. 20% off your next order", "Your driver is arriving. Get 10% off your next ride",
+      "Your order has been cancelled. Offers for you", "Your rider has arrived. 10% off next time", "Your account is suspended. Update KYC. Offers for you",
+      "Credit card bill payment due tomorrow. Get cashback")) {
+      for (p in Priority.values()) assertFalse("$p: $t", quiet(t, priority = p))
+    }
+  }
+
+  @Test fun plainOffersStillWait() {
+    for (t in listOf("Flat ₹75 off when you pay with UPI", "Get ₹100 cashback on your first UPI payment",
+      "Get cashback of ₹100. Cashback will be credited in 7 days", "Use coupon code 5050 for 50% off", "Use code 2026 for 20% off",
+      "Now delivering to pin code 110001! 50% off", "Flights from ₹1,999, easy refund. 20% off",
+      "Payment pending: finish your booking and get 10% off", "New arrivals from ₹299. Flat 20% off",
+      "Your ride is 50% off today", "Your cab is waiting at 20% off", "Sale arriving in 2 days! Up to 50% off",
+      "Apply code 5050 at checkout. 50% off", "Post-paid from ₹399. Flat 10% off", "2027 is your year to learn to code. 50% off",
+      "₹299 dress added to your cart. 10% off")) {
+      assertTrue(t, quiet(t))
+    }
+    assertTrue(quiet("Sale ends today", big = "Cashback of ₹100 will be credited within 7 days. T&C apply"))
+    // News in a post, not your money.
+    for (t in listOf("He paid ₹200-crore for the flat", "कंपनी ने ₹200 करोड़ का भुगतान किया", "UPI payments above ₹2,000 to carry a fee?",
+      "Transfer pending for 200 teachers")) {
+      assertTrue(t, NotifPolicy.holdsCanWait(NotifKind.NORMAL, snap(title = "News", text = t), cls(NotifType.FEED, "t1"), Priority.LATER))
+    }
+  }
+
   // Sift Notif ignores only itself; Sift SMS is sorted like any SMS app.
   @Test fun siftIgnoresOnlyItself() {
     val own = "here.sift.notif"

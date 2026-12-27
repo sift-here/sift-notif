@@ -15,7 +15,7 @@ import link.vjlabs.sift.R
 import link.vjlabs.sift.classify.Classifier
 import link.vjlabs.sift.classify.JudgeIn
 import link.vjlabs.sift.classify.judge
-import link.vjlabs.sift.classify.linksContacts
+import link.vjlabs.sift.classify.savedContact
 import link.vjlabs.sift.policy.DailyCheck
 import link.vjlabs.sift.policy.Priority
 import link.vjlabs.sift.policy.ShopOffers
@@ -210,8 +210,8 @@ class NotifHost(private val activity: Activity, changeApi: NotifChangeApi) : Not
           channelId = r.channelId, channelName = r.channelName, isGroup = r.isGroup,
           androidCategory = category, priority = NotifCore.priorities[r.pkg] ?: Priority.NORMAL,
           at = r.firstSeen, quietAt = r.lastSeen, quietFrom = quietFrom, quietTo = quietTo,
-          savedContact = if (r.kind == NotifKind.CHAT.db && Build.VERSION.SDK_INT >= 28 && linksContacts(r.pkg)) {
-            r.savedContact
+          savedContact = if (r.kind == NotifKind.CHAT.db && Build.VERSION.SDK_INT >= 28) {
+            savedContact(r.pkg) { r.savedContact }
           } else null,
           priorityChosen = r.pkg in NotifCore.chosenByYou,
           offersRing = r.kind != NotifKind.CHAT.db && r.pkg in NotifCore.offersRing,

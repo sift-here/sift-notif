@@ -136,7 +136,7 @@ class ClassifierTest {
   }
 
   @Test fun versionIsExposed() {
-    assertEquals("6", Classifier.VERSION)
+    assertEquals("7", Classifier.VERSION)
   }
 
   @Test fun liveUpdateKindIsAlwaysLive() {

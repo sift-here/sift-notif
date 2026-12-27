@@ -146,12 +146,17 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
     /** What Sift Notif would do (shadow), and the context it saw (compact JSON). */
     val would: Would? = null,
     val ctx: String? = null,
+    /**
+     * It left the shade before it could be saved. It gets a row of its own that says so: its removal has been
+     * and gone, and another one with its key may be showing by now.
+     */
+    val late: Boolean = false,
   )
 
   fun record(w: SQLiteDatabase, r: RecordReq) {
     val s = r.s
-    if (r.sweep) {
-      // A sweep only adds what is missing — it never moves an app's last-seen back.
+    if (r.sweep || r.late) {
+      // A sweep only adds what is missing — it never moves an app's last-seen back. Nor does a late one.
       w.execSQL(
         "INSERT OR IGNORE INTO apps(pkg, label, first_seen, last_seen) VALUES (?, ?, ?, ?)",
         arrayOf<Any>(s.pkg, r.label, r.now, r.now),
@@ -164,13 +169,13 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
     // A chat's hash is its conversation, so new lines are what make it "updated" (without this a chat row kept showing
     // its first message).
     val hasNewLines = conv != null && s.messages.any { !lineExists(w, s.pkg, conv, it) }
-    val active = longOrNull(
+    val active = if (r.late) null else longOrNull(
       w, "SELECT id FROM notifications WHERE nkey = ? AND removed_at IS NULL ORDER BY id DESC LIMIT 1",
       s.key,
     )
     // Same app, same content within 24 h — a re-post under a new key, after a reboot,
     // or after Sift Notif held it — belongs to the row already there.
-    val match = if (active != null) null else w.rawQuery(
+    val match = if (active != null || r.late) null else w.rawQuery(
       "SELECT id, notification_id FROM revisions WHERE pkg = ? AND hash = ? AND last_seen >= ? " +
         "ORDER BY id DESC LIMIT 1",
       arrayOf(s.pkg, r.hash, (r.now - DAY_MS).toString()),
@@ -266,7 +271,8 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
       }
     }
     insertEvent(w, r.now, s.pkg, notificationId, revisionId, eventKind, null, r.decision)
-    if (!r.sweep) setMeta(w, "last_event_at", r.now.toString())
+    if (r.late) left(w, notificationId, s.pkg, if (r.decision == "snoozed") REASON_SNOOZED else REASON_LISTENER_CANCEL, r.now, false)
+    if (!r.sweep && !r.late) setMeta(w, "last_event_at", r.now.toString())
   }
 
   /**
@@ -296,6 +302,10 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
     val id = longOrNull(
       w, "SELECT id FROM notifications WHERE nkey = ? AND removed_at IS NULL ORDER BY id DESC LIMIT 1", key,
     ) ?: return
+    left(w, id, pkg, reason, now, openedInSift)
+  }
+
+  private fun left(w: SQLiteDatabase, id: Long, pkg: String, reason: Int, now: Long, openedInSift: Boolean) {
     val held = longOrNull(
       w, "SELECT COUNT(*) FROM notifications WHERE id = ? AND decision IN ('held','snoozed')", id.toString(),
     ) == 1L
