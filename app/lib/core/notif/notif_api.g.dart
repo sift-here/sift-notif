@@ -2260,6 +2260,157 @@ class NotifLive {
   }
 }
 
+/// A backup, made and waiting in the app's own storage.
+class NotifBackupMade {
+  NotifBackupMade({required this.path, required this.notifications});
+
+  String path;
+
+  int notifications;
+
+  List<Object?> _toList() {
+    return <Object?>[path, notifications];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NotifBackupMade decode(Object result) {
+    result as List<Object?>;
+    return NotifBackupMade(
+      path: result[0]! as String,
+      notifications: result[1]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NotifBackupMade || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(path, other.path) &&
+        _deepEquals(notifications, other.notifications);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NotifBackupMade(path: $path, notifications: $notifications)';
+  }
+}
+
+/// What a backup you chose holds.
+class NotifBackupInfo {
+  NotifBackupInfo({required this.madeAt, required this.notifications});
+
+  int madeAt;
+
+  int notifications;
+
+  List<Object?> _toList() {
+    return <Object?>[madeAt, notifications];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NotifBackupInfo decode(Object result) {
+    result as List<Object?>;
+    return NotifBackupInfo(
+      madeAt: result[0]! as int,
+      notifications: result[1]! as int,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NotifBackupInfo || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(madeAt, other.madeAt) &&
+        _deepEquals(notifications, other.notifications);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NotifBackupInfo(madeAt: $madeAt, notifications: $notifications)';
+  }
+}
+
+/// What a restore did: notifications it added, and those that were
+/// here already.
+class NotifRestored {
+  NotifRestored({
+    required this.added,
+    required this.already,
+    required this.words,
+  });
+
+  int added;
+
+  int already;
+
+  /// A word model came along.
+  bool words;
+
+  List<Object?> _toList() {
+    return <Object?>[added, already, words];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NotifRestored decode(Object result) {
+    result as List<Object?>;
+    return NotifRestored(
+      added: result[0]! as int,
+      already: result[1]! as int,
+      words: result[2]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NotifRestored || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(added, other.added) &&
+        _deepEquals(already, other.already) &&
+        _deepEquals(words, other.words);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NotifRestored(added: $added, already: $already, words: $words)';
+  }
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -2339,6 +2490,15 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is NotifLive) {
       buffer.putUint8(152);
       writeValue(buffer, value.encode());
+    } else if (value is NotifBackupMade) {
+      buffer.putUint8(153);
+      writeValue(buffer, value.encode());
+    } else if (value is NotifBackupInfo) {
+      buffer.putUint8(154);
+      writeValue(buffer, value.encode());
+    } else if (value is NotifRestored) {
+      buffer.putUint8(155);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -2395,6 +2555,12 @@ class _PigeonCodec extends StandardMessageCodec {
         return NotifLiveButton.decode(readValue(buffer)!);
       case 152:
         return NotifLive.decode(readValue(buffer)!);
+      case 153:
+        return NotifBackupMade.decode(readValue(buffer)!);
+      case 154:
+        return NotifBackupInfo.decode(readValue(buffer)!);
+      case 155:
+        return NotifRestored.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -3218,6 +3384,90 @@ class NotifHostApi {
       isNullValid: false,
     );
     return (pigeonVar_replyValue! as List<Object?>).cast<RawRevision>();
+  }
+
+  /// The record, app choices and settings as one file. Fails with
+  /// `no_room` on a phone too full for it.
+  Future<NotifBackupMade> makeBackup() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.sift_notif.NotifHostApi.makeBackup$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as NotifBackupMade;
+  }
+
+  /// Opens and checks the backup at [path] (which it takes away).
+  /// Fails with `not_backup` · `newer` · `damaged` · `no_room`.
+  Future<NotifBackupInfo> readBackup(String path) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.sift_notif.NotifHostApi.readBackup$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[path],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as NotifBackupInfo;
+  }
+
+  /// Adds the backup [readBackup] opened to what is here; app choices
+  /// and settings become the backup's. All or nothing; fails as [readBackup].
+  Future<NotifRestored> restoreBackup() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.sift_notif.NotifHostApi.restoreBackup$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as NotifRestored;
+  }
+
+  /// Lets go of the backup [readBackup] opened, or [makeBackup] made.
+  Future<void> dropBackup() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.sift_notif.NotifHostApi.dropBackup$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Sift Notif's folder adb can read (Android/data/here.sift.notif/files).

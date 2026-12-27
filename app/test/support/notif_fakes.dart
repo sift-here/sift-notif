@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:sift_notif/features/notif/data/notif_source.dart';
 
 NotifStatus makeStatus({
@@ -553,6 +554,49 @@ class FakeNotifSource implements NotifSource {
 
   @override
   Future<String> exportDir() async => exportPath;
+
+  /// What the phone's side of a backup answers; [backupFails] is the
+  /// code it fails with instead.
+  int backupCount = 1234;
+  NotifRestored restoreResult = NotifRestored(
+    added: 1200,
+    already: 34,
+    words: true,
+  );
+  DateTime backupMadeAt = DateTime(2026, 12, 27, 21, 40);
+  String? backupFails;
+  String? restoreFails;
+
+  /// Holds a restore until it completes.
+  Future<void>? restoreWaits;
+
+  @override
+  Future<NotifBackupMade> makeBackup() async {
+    calls.add('makeBackup');
+    if (backupFails case final code?) throw PlatformException(code: code);
+    return NotifBackupMade(path: '/own/b.zip', notifications: backupCount);
+  }
+
+  @override
+  Future<NotifBackupInfo> readBackup(String path) async {
+    calls.add('readBackup $path');
+    if (backupFails case final code?) throw PlatformException(code: code);
+    return NotifBackupInfo(
+      madeAt: backupMadeAt.millisecondsSinceEpoch,
+      notifications: backupCount,
+    );
+  }
+
+  @override
+  Future<NotifRestored> restoreBackup() async {
+    calls.add('restoreBackup');
+    await restoreWaits;
+    if (restoreFails case final code?) throw PlatformException(code: code);
+    return restoreResult;
+  }
+
+  @override
+  Future<void> dropBackup() async => calls.add('dropBackup');
 
   @override
   Future<void> setKeeperEnabled(bool enabled) async {

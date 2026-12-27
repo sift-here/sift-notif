@@ -363,6 +363,33 @@ class NotifHost(private val activity: Activity, changeApi: NotifChangeApi) : Not
 
   override fun revisionsAfter(afterId: Long, limit: Long): List<RawRevision> = db.revisionsAfter(afterId, limit)
 
+  // Back up and restore. The file screens are BackupFiles', asked from Dart.
+
+  override fun makeBackup(): NotifBackupMade = problems {
+    NotifBackup.make(app).let { NotifBackupMade(it.file.path, it.notifications) }
+  }
+
+  override fun readBackup(path: String): NotifBackupInfo = problems {
+    NotifBackup.read(app, path).let { NotifBackupInfo(it.madeAt, it.notifications) }
+  }
+
+  override fun restoreBackup(): NotifRestored = problems {
+    val r = NotifBackup.restore(app)
+    NotifCore.restored(app)
+    activity.runOnUiThread { NotifCore.guard.reset() }
+    if (NotifCore.keeperEnabled(app)) NotifKeeper.startIfEnabled(activity) else NotifKeeper.stop(app)
+    NotifKeeper.refreshSoon(app)
+    NotifRestored(r.added, r.already, r.words)
+  }
+
+  override fun dropBackup() = NotifBackup.drop(app)
+
+  private fun <T> problems(work: () -> T): T = try {
+    work()
+  } catch (e: NotifBackup.Problem) {
+    throw FlutterError(e.code)
+  }
+
   override fun exportDir(): String = (app.getExternalFilesDir(null) ?: app.filesDir).path
 
   override fun setKeeperEnabled(enabled: Boolean) {

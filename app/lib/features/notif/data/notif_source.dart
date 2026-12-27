@@ -6,6 +6,8 @@ import '../../../shell/own_notifications.dart' as own;
 export '../../../core/notif/notif_api.g.dart'
     show
         NotifAppRow,
+        NotifBackupInfo,
+        NotifBackupMade,
         NotifChatLine,
         NotifCheckItem,
         NotifCheckStatus,
@@ -22,6 +24,7 @@ export '../../../core/notif/notif_api.g.dart'
         NotifPriorityRow,
         NotifQuietHours,
         NotifSelfCheckCell,
+        NotifRestored,
         NotifRevisionRow,
         NotifStatus,
         RawRevision,
@@ -167,6 +170,19 @@ abstract class NotifSource {
 
   /// Fires when the record changes (while Sift Notif is open).
   Stream<void> get changes;
+
+  /// The record, app choices and settings as one file in the app's
+  /// own storage.
+  Future<NotifBackupMade> makeBackup();
+
+  /// Opens and checks a backup; nothing changes yet.
+  Future<NotifBackupInfo> readBackup(String path);
+
+  /// Adds the backup [readBackup] opened to what is here.
+  Future<NotifRestored> restoreBackup();
+
+  /// Lets go of a backup made or opened.
+  Future<void> dropBackup();
 }
 
 class PigeonNotifSource implements NotifSource {
@@ -307,6 +323,15 @@ class PigeonNotifSource implements NotifSource {
     }
     return _changes.stream;
   }
+
+  @override
+  Future<NotifBackupMade> makeBackup() => _api.makeBackup();
+  @override
+  Future<NotifBackupInfo> readBackup(String path) => _api.readBackup(path);
+  @override
+  Future<NotifRestored> restoreBackup() => _api.restoreBackup();
+  @override
+  Future<void> dropBackup() => _api.dropBackup();
 }
 
 class _ChangeHandler implements NotifChangeApi {

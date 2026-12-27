@@ -182,7 +182,15 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
     ).use { c -> if (c.moveToFirst()) c.getLong(0) to c.getLong(1) else null }
     val activeLatest: Pair<Long, String>? = if (active == null) null else latestRevision(w, active)
     // A sweep skips only what is already recorded as it is now (matched by key + text).
-    if (r.sweep && !hasNewLines && (match != null || (activeLatest != null && activeLatest.second == r.hash))) return
+    if (r.sweep && !hasNewLines && active == null) {
+      // The very same post, however old: a restored one that has been showing for days.
+      val known = match?.second ?: longOrNull(
+        w, "SELECT notification_id FROM revisions WHERE pkg = ? AND hash = ? AND post_time = ? ORDER BY id DESC LIMIT 1",
+        s.pkg, r.hash, s.postTime.toString(),
+      )
+      if (known != null && (showsStill(w, known, s) || match != null)) return
+    }
+    if (r.sweep && !hasNewLines && activeLatest != null && activeLatest.second == r.hash) return
 
     val revisionId: Long
     val notificationId: Long
@@ -273,6 +281,25 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
     insertEvent(w, r.now, s.pkg, notificationId, revisionId, eventKind, null, r.decision)
     if (r.late) left(w, notificationId, s.pkg, if (r.decision == "snoozed") REASON_SNOOZED else REASON_LISTENER_CANCEL, r.now, false)
     if (!r.sweep && !r.late) setMeta(w, "last_event_at", r.now.toString())
+  }
+
+  /**
+   * Row [id] was closed without anyone seeing it leave (a restore does that), and here it is, showing: open
+   * again under the key it has now, and History doesn't say it left. False for a row that isn't closed like that.
+   */
+  private fun showsStill(w: SQLiteDatabase, id: Long, s: NotifSnapshot): Boolean {
+    w.execSQL(
+      "UPDATE notifications SET nkey = ?, notif_id = ?, tag = ?, removed_at = NULL, removed_reason = NULL, " +
+        "removed_by = NULL WHERE id = ? AND removed_at IS NOT NULL AND removed_by = 'unknown'",
+      arrayOf<Any?>(s.key, s.id, s.tag, id),
+    )
+    if (changes(w) == 0L) return false
+    w.execSQL(
+      "DELETE FROM events WHERE id = (SELECT MAX(id) FROM events WHERE notification_id = ?) " +
+        "AND kind = 'removed' AND decision = 'unknown'",
+      arrayOf<Any>(id),
+    )
+    return true
   }
 
   /**
@@ -407,10 +434,7 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
         for (t in listOf("messages", "events", "revisions", "notifications")) w.execSQL("DELETE FROM $t")
       }
     }
-    w.execSQL(
-      "UPDATE apps SET total = (SELECT COUNT(*) FROM notifications n WHERE n.pkg = apps.pkg), " +
-        "held = (SELECT COUNT(*) FROM notifications n WHERE n.pkg = apps.pkg AND n.decision IN ('held','snoozed'))",
-    )
+    recount(w)
     return removed
   }
 
@@ -433,6 +457,16 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
 
   fun sizeBytes(): Long = listOf(file, File(file.path + "-wal"), File(file.path + "-shm"))
     .sumOf { if (it.exists()) it.length() else 0L }
+
+  /**
+   * The record's files as they are now, to [to] and its -wal. In a write on the writer thread only: nothing
+   * else changes them then, and what the last writes put in the -wal comes along. (Reading a database's file closes
+   * the process's own locks on it: only another process would mind, and Sift Notif has one.)
+   */
+  fun copyFiles(to: File) {
+    file.copyTo(to, overwrite = true)
+    File(file.path + "-wal").takeIf { it.exists() }?.copyTo(File(to.path + "-wal"), overwrite = true)
+  }
 
   fun apps(iconPath: (String) -> String?): List<NotifAppRow> = readableDatabase.rawQuery(
     // "held" is counted from the notifications themselves, so it always matches the
@@ -1127,6 +1161,17 @@ class NotifDb(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION)
 
   companion object {
     const val NAME = "notif.db"
+
+    fun columns(db: SQLiteDatabase, table: String): Set<String> =
+      db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+        buildSet { while (c.moveToNext()) add(c.getString(c.getColumnIndexOrThrow("name"))) }
+      }
+
+    /** Each app's counts from the rows there are. */
+    fun recount(w: SQLiteDatabase) = w.execSQL(
+      "UPDATE apps SET total = (SELECT COUNT(*) FROM notifications n WHERE n.pkg = apps.pkg), " +
+        "held = (SELECT COUNT(*) FROM notifications n WHERE n.pkg = apps.pkg AND n.decision IN ('held','snoozed'))",
+    )
     /** The file's layout: bump it with a step in [onUpgrade]. */
     const val VERSION = 1
 

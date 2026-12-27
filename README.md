@@ -26,6 +26,8 @@ Every notification and name in these pictures is made up.
   a message or press a notification's buttons from there, while the notification exists.
 - **Asks you in the evening** about a few of the day's, so you can see whether it gets them right. You can let a shop's
   offers ring again.
+- **Backs up to one file** and restores it, on this phone or another. Restoring adds to what is there, and nothing comes
+  twice.
 - **Works in light and dark**, with large text, and with a screen reader.
 
 It needs Android 8 or newer. Its rules know English and some Hindi and Marathi words, and prices in rupees: they were
@@ -36,7 +38,7 @@ notification is kept quiet a moment after it arrives, and on some phones you may
 
 **No word model here.** The code can also load a small model that sorts what the rules leave open. The author's was
 learned from their own notifications, so it holds pieces of private messages and is not in this project. Without one,
-what the rules leave open rings, so this version keeps less quiet than the author's own.
+what the rules leave open rings. A backup from a copy that has a model brings it along; it stays on the phone.
 
 ## Install
 
@@ -52,7 +54,7 @@ it shows how to switch on Notification access, and has a test to see that it wor
 
 Only install it from this page. Each release lists the SHA-256 of its files, so you can check what you downloaded. A
 copy you built yourself has a different signature: to change between the two you uninstall first, which deletes the
-saved notifications.
+saved notifications. Back up first, in Settings, and restore after.
 
 ## Privacy
 
@@ -97,7 +99,7 @@ changing the tables in `derived_db.dart`, `dart run build_runner build`.
 ## Help
 
 A notification that was sorted wrongly is the most useful thing to report. **Never paste a real one** into an issue, and
-never attach an export: change the names, numbers, amounts and codes first, and keep the wording.
+never attach an export or a backup: change the names, numbers, amounts and codes first, and keep the wording.
 
 Found a security problem? Use **Report a vulnerability** under the Security tab, not an issue.
 

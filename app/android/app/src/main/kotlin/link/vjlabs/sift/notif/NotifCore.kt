@@ -17,6 +17,7 @@ import link.vjlabs.sift.classify.androidCategoryName
 import link.vjlabs.sift.policy.Priority
 import link.vjlabs.sift.policy.guess
 import java.io.File
+import java.io.InputStream
 import java.util.Calendar
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -47,7 +48,7 @@ object NotifCore {
   @Volatile var offersAsked: Set<String> = emptySet()
     private set
 
-  private fun packages(v: String?): Set<String> = v.orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+  fun packages(v: String?): Set<String> = v.orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
 
   /**
    * Marks [asked] as asked, adds [ring] to the shops that ring and takes the asked ones not in [ring] out of
@@ -161,6 +162,18 @@ object NotifCore {
     quietFrom = db.meta(META_QUIET_FROM)?.toIntOrNull() ?: DEFAULT_QUIET_FROM
     quietTo = db.meta(META_QUIET_TO)?.toIntOrNull() ?: DEFAULT_QUIET_TO
     guessedDay = db.meta(META_GUESSED_DAY)
+  }
+
+  /** A backup came in: what is kept in memory is read again, and its apps get their icons. */
+  fun restored(context: Context) {
+    val db = db(context)
+    reloadPolicy(db)
+    DailyCheckNotifier.reload()
+    for ((pkg, label) in db.knownLabels()) {
+      // An app that isn't on this phone goes by its package here, and by its name in the backup.
+      if (labels[pkg].let { it == null || it == pkg }) labels[pkg] = label
+      saveIconOnce(context, pkg, null)
+    }
   }
 
   /**
@@ -295,9 +308,10 @@ object NotifCore {
     if (!classifierLoading.compareAndSet(false, true)) return
     Thread({
       android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-      val model = runCatching {
-        app.assets.open("classifier/t1.txt").bufferedReader(Charsets.UTF_8).use { T1Model.load(it) }
-      }.getOrNull()
+      val model = runCatching { broughtModel(app).bufferedReader(Charsets.UTF_8).use { T1Model.load(it) } }.getOrNull()
+        ?: runCatching {
+          app.assets.open("classifier/t1.txt").bufferedReader(Charsets.UTF_8).use { T1Model.load(it) }
+        }.getOrNull()
       if (model != null) {
         modelNgrams = model.size
         classifier = Classifier(model)
@@ -309,6 +323,23 @@ object NotifCore {
   /** The load attempt finished (model in, or no model in this build). */
   @Volatile var modelLoadDone = false
     private set
+
+  /** The model a restore brought; it goes before the build's own. */
+  private fun broughtModel(app: Context) = File(app.filesDir, "word_model.txt")
+
+  /** The model in use, for a backup; null when there is none. */
+  fun wordModel(context: Context): InputStream? = runCatching { broughtModel(context).inputStream() }.getOrNull()
+    ?: runCatching { context.assets.open("classifier/t1.txt") }.getOrNull()
+
+  /** [from], checked already, is the model from now on. False: it couldn't be put in place. */
+  fun takeWordModel(context: Context, from: File): Boolean {
+    val app = context.applicationContext
+    if (!from.renameTo(broughtModel(app))) return false
+    modelLoadDone = false
+    classifierLoading.set(false)
+    loadClassifier(app)
+    return true
+  }
 
   fun db(context: Context): NotifDb = dbInstance ?: init(context)
 

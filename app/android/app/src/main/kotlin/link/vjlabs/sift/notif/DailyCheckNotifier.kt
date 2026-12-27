@@ -182,6 +182,12 @@ object DailyCheckNotifier {
     nextTry = 0
   }
 
+  /** The check's time came from a backup: read again before the next one. */
+  fun reload() {
+    loaded = false
+    nextTry = 0
+  }
+
   fun cancel(context: Context) {
     runCatching { context.getSystemService(NotificationManager::class.java).cancel(ID) }
   }

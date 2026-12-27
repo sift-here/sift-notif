@@ -1,7 +1,7 @@
 name: sift_notif
 description: "Sift Notif, an Android app that sorts your notifications on the phone and keeps offers quiet"
 publish_to: 'none'
-version: 0.1.1+13
+version: 0.1.2+14
 
 environment:
   sdk: ^3.11.4

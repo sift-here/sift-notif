@@ -740,6 +740,38 @@ class NotifLive {
   bool hasTap;
 }
 
+/// A backup, made and waiting in the app's own storage.
+class NotifBackupMade {
+  NotifBackupMade({required this.path, required this.notifications});
+
+  String path;
+  int notifications;
+}
+
+/// What a backup you chose holds.
+class NotifBackupInfo {
+  NotifBackupInfo({required this.madeAt, required this.notifications});
+
+  int madeAt;
+  int notifications;
+}
+
+/// What a restore did: notifications it added, and those that were
+/// here already.
+class NotifRestored {
+  NotifRestored({
+    required this.added,
+    required this.already,
+    required this.words,
+  });
+
+  int added;
+  int already;
+
+  /// A word model came along.
+  bool words;
+}
+
 @HostApi()
 abstract class NotifHostApi {
   @TaskQueue(type: TaskQueueType.serialBackgroundThread)
@@ -902,6 +934,25 @@ abstract class NotifHostApi {
   /// Revisions with id > [afterId], oldest first.
   @TaskQueue(type: TaskQueueType.serialBackgroundThread)
   List<RawRevision> revisionsAfter(int afterId, int limit);
+
+  /// The record, app choices and settings as one file. Fails with
+  /// `no_room` on a phone too full for it.
+  @TaskQueue(type: TaskQueueType.serialBackgroundThread)
+  NotifBackupMade makeBackup();
+
+  /// Opens and checks the backup at [path] (which it takes away).
+  /// Fails with `not_backup` · `newer` · `damaged` · `no_room`.
+  @TaskQueue(type: TaskQueueType.serialBackgroundThread)
+  NotifBackupInfo readBackup(String path);
+
+  /// Adds the backup [readBackup] opened to what is here; app choices
+  /// and settings become the backup's. All or nothing; fails as [readBackup].
+  @TaskQueue(type: TaskQueueType.serialBackgroundThread)
+  NotifRestored restoreBackup();
+
+  /// Lets go of the backup [readBackup] opened, or [makeBackup] made.
+  @TaskQueue(type: TaskQueueType.serialBackgroundThread)
+  void dropBackup();
 
   /// Sift Notif's folder adb can read (Android/data/here.sift.notif/files).
   String exportDir();

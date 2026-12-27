@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../shell/backup.dart';
 import '../../../shell/format.dart';
 import '../../../shell/look/look.dart';
 import '../../../shell/look/parts.dart';
@@ -8,6 +9,7 @@ import '../../../shell/look/when.dart';
 import '../data/notif_repository.dart';
 import '../data/notif_source.dart';
 import 'app_name.dart';
+import 'notif_backup.dart';
 import 'notif_shops_screen.dart';
 import 'notif_types.dart';
 import 'notif_widgets.dart';
@@ -26,9 +28,13 @@ class NotifSettingsScreen extends StatefulWidget {
     super.key,
     required this.repository,
     this.share = shareRecord,
+    this.files = const PhoneBackupFiles(),
   });
 
   final NotifRepository repository;
+
+  /// Android's file screens (tests pass their own).
+  final BackupFiles files;
 
   /// What Share in the export dialog does with the file (tests pass their own).
   final Future<void> Function(String path) share;
@@ -380,6 +386,12 @@ class _NotifSettingsScreenState extends State<NotifSettingsScreen> {
             onTap: _busy ? null : _export,
           ),
         ],
+      ),
+      const GroupLabel('Backup'),
+      BackupCard(
+        work: NotifBackupWork(_repo.source),
+        files: widget.files,
+        onRestored: _load,
       ),
     ];
   }

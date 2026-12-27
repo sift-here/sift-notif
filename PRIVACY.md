@@ -24,7 +24,7 @@ It is all in the app's private storage, and it is **not encrypted by the app**: 
 stays until you clear it, for there is no time limit: Settings has Clear, for one app, for older ones, or for
 everything. Clear removes notifications and what was found in them. The list of apps, their icons, your settings and
 your priorities stay until you uninstall the app, which deletes all of it. None of it is in Android's cloud backup or
-its transfer to a new phone.
+its transfer to a new phone: a backup you make yourself, below, is how to take it along.
 
 Newer Android versions may hide one-time codes from apps like this one; then it saves only what Android shows it.
 
@@ -44,6 +44,14 @@ Newer Android versions may hide one-time codes from apps like this one; then it 
   priorities. It is saved in the app's folder on the phone's shared storage, and goes where you share it. On Android
   10 and older, other apps you gave storage access can read that folder. When you share it, Android gets a copy that
   stays in the app's cache until the next share. Clear deletes neither; uninstalling the app deletes both.
+- **A backup, if you make one.** Settings, Back up, saves one file where you say in Android's own file screen. It holds
+  everything Sift Notif saved about your notifications, codes and bank messages too, with your apps, priorities,
+  answers and settings. What you cleared is not in it. **The file is not locked:** anyone who has it can read it, and if
+  you put it in a cloud folder, that cloud has it. Clear and uninstalling don't delete it, so delete it yourself when
+  you no longer need it. Restore reads such a file and adds it to what is on the phone.
+- **A word model goes into the backup too,** if this copy has one. The README says what that is; it can hold pieces of
+  the messages it was learned from. The app itself comes without one and never makes one: it can only come in with a
+  backup, and then stays until you uninstall the app.
 - A reply you write, given to the app the message came from, which sends it.
 - Its own notifications: how many were kept quiet and from which apps, the evening check, and the test. An app you gave
   notification access, a paired watch or a car can read them.

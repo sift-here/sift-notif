@@ -1996,6 +1996,147 @@ data class NotifLive (
     return "NotifLive(buttons=$buttons, hasTap=$hasTap)"
   }
 }
+
+/**
+ * A backup, made and waiting in the app's own storage.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class NotifBackupMade (
+  val path: String,
+  val notifications: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): NotifBackupMade {
+      val path = pigeonVar_list[0] as String
+      val notifications = pigeonVar_list[1] as Long
+      return NotifBackupMade(path, notifications)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      path,
+      notifications,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as NotifBackupMade
+    return NotifApiPigeonUtils.deepEquals(this.path, other.path) && NotifApiPigeonUtils.deepEquals(this.notifications, other.notifications)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + NotifApiPigeonUtils.deepHash(this.path)
+    result = 31 * result + NotifApiPigeonUtils.deepHash(this.notifications)
+    return result
+  }
+  override fun toString(): String {
+    return "NotifBackupMade(path=$path, notifications=$notifications)"
+  }
+}
+
+/**
+ * What a backup you chose holds.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class NotifBackupInfo (
+  val madeAt: Long,
+  val notifications: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): NotifBackupInfo {
+      val madeAt = pigeonVar_list[0] as Long
+      val notifications = pigeonVar_list[1] as Long
+      return NotifBackupInfo(madeAt, notifications)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      madeAt,
+      notifications,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as NotifBackupInfo
+    return NotifApiPigeonUtils.deepEquals(this.madeAt, other.madeAt) && NotifApiPigeonUtils.deepEquals(this.notifications, other.notifications)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + NotifApiPigeonUtils.deepHash(this.madeAt)
+    result = 31 * result + NotifApiPigeonUtils.deepHash(this.notifications)
+    return result
+  }
+  override fun toString(): String {
+    return "NotifBackupInfo(madeAt=$madeAt, notifications=$notifications)"
+  }
+}
+
+/**
+ * What a restore did: notifications it added, and those that were
+ * here already.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class NotifRestored (
+  val added: Long,
+  val already: Long,
+  /** A word model came along. */
+  val words: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): NotifRestored {
+      val added = pigeonVar_list[0] as Long
+      val already = pigeonVar_list[1] as Long
+      val words = pigeonVar_list[2] as Boolean
+      return NotifRestored(added, already, words)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      added,
+      already,
+      words,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as NotifRestored
+    return NotifApiPigeonUtils.deepEquals(this.added, other.added) && NotifApiPigeonUtils.deepEquals(this.already, other.already) && NotifApiPigeonUtils.deepEquals(this.words, other.words)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + NotifApiPigeonUtils.deepHash(this.added)
+    result = 31 * result + NotifApiPigeonUtils.deepHash(this.already)
+    result = 31 * result + NotifApiPigeonUtils.deepHash(this.words)
+    return result
+  }
+  override fun toString(): String {
+    return "NotifRestored(added=$added, already=$already, words=$words)"
+  }
+}
 private open class NotifApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -2119,6 +2260,21 @@ private open class NotifApiPigeonCodec : StandardMessageCodec() {
           NotifLive.fromList(it)
         }
       }
+      153.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          NotifBackupMade.fromList(it)
+        }
+      }
+      154.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          NotifBackupInfo.fromList(it)
+        }
+      }
+      155.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          NotifRestored.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -2218,6 +2374,18 @@ private open class NotifApiPigeonCodec : StandardMessageCodec() {
       }
       is NotifLive -> {
         stream.write(152)
+        writeValue(stream, value.toList())
+      }
+      is NotifBackupMade -> {
+        stream.write(153)
+        writeValue(stream, value.toList())
+      }
+      is NotifBackupInfo -> {
+        stream.write(154)
+        writeValue(stream, value.toList())
+      }
+      is NotifRestored -> {
+        stream.write(155)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -2357,6 +2525,23 @@ interface NotifHostApi {
   fun countToClear(pkg: String?, beforeTime: Long?): Long
   /** Revisions with id > [afterId], oldest first. */
   fun revisionsAfter(afterId: Long, limit: Long): List<RawRevision>
+  /**
+   * The record, app choices and settings as one file. Fails with
+   * `no_room` on a phone too full for it.
+   */
+  fun makeBackup(): NotifBackupMade
+  /**
+   * Opens and checks the backup at [path] (which it takes away).
+   * Fails with `not_backup` · `newer` · `damaged` · `no_room`.
+   */
+  fun readBackup(path: String): NotifBackupInfo
+  /**
+   * Adds the backup [readBackup] opened to what is here; app choices
+   * and settings become the backup's. All or nothing; fails as [readBackup].
+   */
+  fun restoreBackup(): NotifRestored
+  /** Lets go of the backup [readBackup] opened, or [makeBackup] made. */
+  fun dropBackup()
   /** Sift Notif's folder adb can read (Android/data/here.sift.notif/files). */
   fun exportDir(): String
   fun setKeeperEnabled(enabled: Boolean)
@@ -2996,6 +3181,69 @@ interface NotifHostApi {
             val limitArg = args[1] as Long
             val wrapped: List<Any?> = try {
               listOf(api.revisionsAfter(afterIdArg, limitArg))
+            } catch (exception: Throwable) {
+              NotifApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sift_notif.NotifHostApi.makeBackup$separatedMessageChannelSuffix", codec, taskQueue)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.makeBackup())
+            } catch (exception: Throwable) {
+              NotifApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sift_notif.NotifHostApi.readBackup$separatedMessageChannelSuffix", codec, taskQueue)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.readBackup(pathArg))
+            } catch (exception: Throwable) {
+              NotifApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sift_notif.NotifHostApi.restoreBackup$separatedMessageChannelSuffix", codec, taskQueue)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.restoreBackup())
+            } catch (exception: Throwable) {
+              NotifApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.sift_notif.NotifHostApi.dropBackup$separatedMessageChannelSuffix", codec, taskQueue)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.dropBackup()
+              listOf(null)
             } catch (exception: Throwable) {
               NotifApiPigeonUtils.wrapError(exception)
             }

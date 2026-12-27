@@ -5,6 +5,7 @@ import 'features/notif/data/notif_source.dart';
 import 'features/notif/processing/derived_db.dart';
 import 'features/notif/ui/notif_check_screen.dart';
 import 'features/notif/ui/notif_home_screen.dart';
+import 'shell/backup.dart';
 import 'shell/launch_targets.dart';
 import 'shell/module_app.dart';
 
@@ -47,7 +48,7 @@ class _SorterAppState extends State<SorterApp> {
 
   void _open(NavigatorState nav, String target) {
     if (target != LaunchTargets.notif && target != LaunchTargets.check) return;
-    nav.popUntil((r) => r.isFirst);
+    nav.popUntil((r) => r.isFirst || BackupCard.isBusy(r));
     _showQuiet.value++;
     if (target == LaunchTargets.check) {
       nav.push(
